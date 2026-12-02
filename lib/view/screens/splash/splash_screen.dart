@@ -175,7 +175,7 @@ class _SplashScreenState extends State<SplashScreen>
         ),
         const SizedBox(height: 36),
         const Text(
-          '75th IPC Delegate',
+          'Pharma Expo 2026',
           textAlign: TextAlign.center,
           style: TextStyle(
             color: Colors.white,

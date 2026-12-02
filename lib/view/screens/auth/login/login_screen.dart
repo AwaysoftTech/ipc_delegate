@@ -174,7 +174,7 @@ class _LoginScreenState extends State<LoginScreen> {
           Container(
             height: 86,
             width: 86,
-            padding: const EdgeInsets.all(15),
+            padding: const EdgeInsets.all(10),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.17),
               borderRadius: BorderRadius.circular(25),
@@ -206,19 +206,7 @@ class _LoginScreenState extends State<LoginScreen> {
             ),
           ),
 
-          const SizedBox(height: 9),
-
-          Text(
-            LocalStrings.loginDesc.tr,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 14,
-              height: 1.5,
-              color: Colors.white.withValues(alpha: 0.88),
-            ),
-          ),
-
-          const SizedBox(height: 17),
+          const SizedBox(height: 15),
 
           Container(
             padding: const EdgeInsets.symmetric(
@@ -543,7 +531,7 @@ class _LoginScreenState extends State<LoginScreen> {
             style: TextStyle(
               color: theme.colorScheme.primary,
               fontWeight: FontWeight.w700,
-              fontSize: 12,
+              fontSize: 14,
             ),
           ),
         ),

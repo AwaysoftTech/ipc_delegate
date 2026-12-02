@@ -1,6 +1,6 @@
 workflows:
   ios-release:
-    name: 75th IPC - iOS TestFlight Internal
+    name: Pharma Expo 2026 - iOS TestFlight Internal
     max_build_duration: 120
     instance_type: mac_mini_m2
 

@@ -20,7 +20,7 @@ class LocalStrings {
   static const String nav_settings = "Settings";
 
   // Onboarding Screens
-  static const String onboardTitle1 = "Welcome to 75th IPC";
+  static const String onboardTitle1 = "Welcome to Pharma Expo 2026";
   static const String onboardSubTitle1 = "Find out Conference and Session details, schedules, get directions, and more.";
   static const String onboardTitle2 = "Stay Informed";
   static const String onboardSubTitle2 = "Stay informed of all Conference updates, and announcements.";

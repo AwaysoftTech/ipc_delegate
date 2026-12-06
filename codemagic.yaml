@@ -22,46 +22,67 @@ workflows:
           pod install --repo-update
           cd ..
 
-      - name: Enable iOS Simulator platform
+      - name: Configure Simulator support
         script: |
           sed -i '' \
             's/SUPPORTED_PLATFORMS = iphoneos;/SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
             ios/Runner.xcodeproj/project.pbxproj
 
-          sed -i '' \
-            's/SDKROOT = iphoneos;/SDKROOT = iphoneos;\n\t\t\t\tSUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
-            ios/Runner.xcodeproj/project.pbxproj
+          echo "Available simulators:"
+          xcrun simctl list devices available
 
-      - name: Build iOS Simulator app
+      - name: Boot iPhone Simulator
         script: |
-          flutter build ios --debug --simulator
+          SIMULATOR_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
 
-      - name: Verify Simulator build
+          if [ -z "$SIMULATOR_ID" ]; then
+            echo "ERROR: No iPhone Simulator available"
+            exit 1
+          fi
+
+          echo "Using Simulator: $SIMULATOR_ID"
+          xcrun simctl boot "$SIMULATOR_ID" || true
+          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+
+      - name: Build iOS Simulator App
         script: |
-          APP="build/ios/iphonesimulator/Runner.app"
+          set -o pipefail
+
+          xcodebuild build \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -configuration Debug \
+            -sdk iphonesimulator \
+            -destination "id=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')" \
+            -derivedDataPath ios/output \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            2>&1 | tee /tmp/ios-simulator-build.log
+
+      - name: Verify and Create ZIP
+        script: |
+          set -e
+
+          APP="ios/output/Build/Products/Debug-iphonesimulator/Runner.app"
+
+          echo "Checking app path: $APP"
 
           if [ ! -d "$APP" ]; then
-            echo "ERROR: Simulator Runner.app not found"
-            find build/ios -name Runner.app
+            echo "ERROR: Runner.app not generated"
+            find ios/output -name "*.app" -maxdepth 8
             exit 1
           fi
 
-          echo "Checking binary platform..."
-          xcrun vtool -show-build "$APP/Runner"
+          mkdir -p artifacts
 
-          if ! xcrun vtool -show-build "$APP/Runner" | grep -qi IOSSIMULATOR; then
-            echo "ERROR: This is not an iOS Simulator binary"
-            exit 1
-          fi
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$APP" artifacts/Runner-simulator.zip
 
-      - name: Create Appetize ZIP
-        script: |
-          cd build/ios/iphonesimulator
-          ditto -c -k --sequesterRsrc --keepParent Runner.app Runner-simulator.zip
-
-          echo "ZIP CONTENTS:"
-          unzip -l Runner-simulator.zip | head -30
+          echo "ZIP CREATED SUCCESSFULLY"
+          ls -lh artifacts/Runner-simulator.zip
 
     artifacts:
-      - build/ios/iphonesimulator/Runner-simulator.zip
-      - build/ios/iphonesimulator/Runner.app
+      - artifacts/Runner-simulator.zip
+      - ios/output/Build/Products/Debug-iphonesimulator/Runner.app
+      - /tmp/ios-simulator-build.log

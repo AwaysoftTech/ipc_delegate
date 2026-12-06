@@ -1,6 +1,11 @@
 workflows:
+<<<<<<< HEAD
   ios-release:
     name: Pharma Expo 2026 - iOS TestFlight Internal
+=======
+  ios-simulator-preview:
+    name: IPC Delegate - Simulator Preview
+>>>>>>> 2d2b2e1b51f04d7ad59535e66f29ad1496584a75
     max_build_duration: 120
     instance_type: mac_mini_m2
 
@@ -9,7 +14,7 @@ workflows:
 
     environment:
       flutter: 3.50.1
-      xcode: 26.6
+      xcode: latest
       cocoapods: default
 
       ios_signing:
@@ -17,7 +22,11 @@ workflows:
         bundle_identifier: com.ipc.delegates
 
     scripts:
+<<<<<<< HEAD
       - name: Check Environment
+=======
+      - name: Install Flutter dependencies
+>>>>>>> 2d2b2e1b51f04d7ad59535e66f29ad1496584a75
         script: |
           flutter --version
           xcodebuild -version
@@ -27,7 +36,11 @@ workflows:
         script: |
           test -f ios/Runner/GoogleService-Info.plist
 
+<<<<<<< HEAD
       - name: Verify Dependency Manager
+=======
+      - name: Patch Xcode project for Simulator
+>>>>>>> 2d2b2e1b51f04d7ad59535e66f29ad1496584a75
         script: |
           flutter config --list
           grep -A 5 '^flutter:' pubspec.yaml
@@ -39,6 +52,7 @@ workflows:
               rm -rf ios/.symlinks
               rm -rf ios/build
 
+<<<<<<< HEAD
           - name: Install Flutter Dependencies
             script: |
               flutter pub get
@@ -99,3 +113,66 @@ workflows:
         notify:
           success: true
           failure: true
+=======
+          grep -n "SUPPORTED_PLATFORMS" \
+            ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Boot iOS Simulator
+        script: |
+          SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
+          for runtime in devices.values():
+              for device in runtime:
+                  if device["isAvailable"] and device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
+
+          if [ -z "$SIMULATOR_UDID" ]; then
+            echo "No available iPhone Simulator found"
+            exit 1
+          fi
+
+          echo "Using Simulator: $SIMULATOR_UDID"
+
+          xcrun simctl boot "$SIMULATOR_UDID" || true
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
+
+          echo "SIMULATOR_UDID=$SIMULATOR_UDID" >> "$CM_ENV"
+
+      - name: Build iOS Simulator app
+        script: |
+          xcodebuild build \
+            -workspace ios/Runner.xcworkspace \
+            -scheme Runner \
+            -destination "id=$SIMULATOR_UDID" \
+            -sdk iphonesimulator \
+            -configuration Debug \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            -derivedDataPath ios/output
+
+      - name: Create Simulator ZIP
+        script: |
+          APP="ios/output/Build/Products/Debug-iphonesimulator/Runner.app"
+          ZIP="ios/output/Runner-simulator.zip"
+
+          if [ ! -d "$APP" ]; then
+            echo "Simulator Runner.app not found"
+            find ios/output -name "*.app"
+            exit 1
+          fi
+
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
+
+          echo "Simulator ZIP successfully created:"
+          ls -lh "$ZIP"
+
+    artifacts:
+      - ios/output/Build/Products/Debug-iphonesimulator/Runner.app
+      - ios/output/Runner-simulator.zip
+      - /tmp/xcodebuild_logs/*.log
+>>>>>>> 2d2b2e1b51f04d7ad59535e66f29ad1496584a75

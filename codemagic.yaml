@@ -1,101 +1,67 @@
+
 workflows:
-  ios-release:
-    name: Pharma Expo 2026 - iOS TestFlight Internal
+  ios-simulator-preview:
+    name: IPC Delegate - Appetize Simulator Build
     max_build_duration: 120
     instance_type: mac_mini_m2
-
-    integrations:
-      app_store_connect: codemagic
 
     environment:
       flutter: 3.50.1
       xcode: 26.6
       cocoapods: default
 
-      ios_signing:
-        distribution_type: app_store
-        bundle_identifier: com.ipc.delegates
-
     scripts:
-      - name: Check Environment
+      - name: Flutter dependencies
         script: |
-          flutter --version
-          xcodebuild -version
-          pod --version
+          flutter clean
+          flutter pub get
 
-      - name: Validate Firebase
+      - name: Install CocoaPods
         script: |
-          test -f ios/Runner/GoogleService-Info.plist
+          cd ios
+          pod install --repo-update
+          cd ..
 
-      - name: Verify Dependency Manager
+      - name: Enable iOS Simulator platform
         script: |
-          flutter config --list
-          grep -A 5 '^flutter:' pubspec.yaml
+          sed -i '' \
+            's/SUPPORTED_PLATFORMS = iphoneos;/SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
+            ios/Runner.xcodeproj/project.pbxproj
 
-          - name: Clean Project
-            script: |
-              flutter clean
-              rm -rf ios/Pods
-              rm -rf ios/.symlinks
-              rm -rf ios/build
+          sed -i '' \
+            's/SDKROOT = iphoneos;/SDKROOT = iphoneos;\n\t\t\t\tSUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
+            ios/Runner.xcodeproj/project.pbxproj
 
-          - name: Install Flutter Dependencies
-            script: |
-              flutter pub get
-
-          - name: Install CocoaPods
-            script: |
-              cd ios
-              pod install --repo-update --clean-install
-                
-              echo "Checking lock files..."
-              cmp -s Podfile.lock Pods/Manifest.lock || {
-                echo "Podfile.lock mismatch"
-                diff -u Podfile.lock Pods/Manifest.lock || true
-                exit 1
-              }
-              cd ..
-
-      - name: Configure iOS Signing
+      - name: Build iOS Simulator app
         script: |
-          xcode-project use-profiles \
-            --custom-export-options='{"testFlightInternalTestingOnly": true}'
+          flutter build ios --debug --simulator
 
-      - name: Build iOS Release IPA
+      - name: Verify Simulator build
         script: |
-          flutter build ipa \
-            --release \
-            --build-number=$BUILD_NUMBER \
-            --export-options-plist=/Users/builder/export_options.plist
+          APP="build/ios/iphonesimulator/Runner.app"
 
-          echo "Generated IPA files:"
-          ls -lah build/ios/ipa/
+          if [ ! -d "$APP" ]; then
+            echo "ERROR: Simulator Runner.app not found"
+            find build/ios -name Runner.app
+            exit 1
+          fi
 
-          test -n "$(find build/ios/ipa -maxdepth 1 -name '*.ipa' -print -quit)"
+          echo "Checking binary platform..."
+          xcrun vtool -show-build "$APP/Runner"
 
-      - name: Verify IPA
+          if ! xcrun vtool -show-build "$APP/Runner" | grep -qi IOSSIMULATOR; then
+            echo "ERROR: This is not an iOS Simulator binary"
+            exit 1
+          fi
+
+      - name: Create Appetize ZIP
         script: |
-          IPA=$(find build/ios/ipa -maxdepth 1 -name '*.ipa' -print -quit)
-          test -n "$IPA"
-          echo "Release IPA generated: $IPA"
-          /usr/libexec/PlistBuddy -c "Print :CFBundleIdentifier" \
-            /tmp/Runner.app/Info.plist 2>/dev/null || true
+          cd build/ios/iphonesimulator
+          ditto -c -k --sequesterRsrc --keepParent Runner.app Runner-simulator.zip
+
+          echo "ZIP CONTENTS:"
+          unzip -l Runner-simulator.zip | head -30
 
     artifacts:
-      - build/ios/ipa/*.ipa
-      - ios/Podfile.lock
-      - /tmp/xcodebuild_logs/**/*.log
-
-    publishing:
-      app_store_connect:
-        auth: integration
-        submit_to_testflight: true
-        beta_groups:
-          - IPC Internal Testers
-
-      email:
-        recipients:
-          - laxmimulewa1987@gmail.com
-        notify:
-          success: true
-          failure: true
+      - build/ios/iphonesimulator/Runner-simulator.zip
+      - build/ios/iphonesimulator/Runner.app

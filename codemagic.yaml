@@ -1,13 +1,13 @@
 
 workflows:
   ios-simulator-preview:
-    name: IPC Delegate - iOS Simulator
+    name: IPC Delegate - Simulator Preview
     max_build_duration: 120
     instance_type: mac_mini_m2
 
     environment:
       flutter: 3.50.1
-      xcode: 26.6
+      xcode: latest
       cocoapods: default
 
     scripts:
@@ -15,7 +15,6 @@ workflows:
         script: |
           flutter clean
           flutter pub get
-          flutter precache --ios
 
       - name: Install CocoaPods
         script: |
@@ -23,7 +22,7 @@ workflows:
           pod install --repo-update
           cd ..
 
-      - name: Enable Simulator platform
+      - name: Patch Xcode project for Simulator
         script: |
           sed -i '' \
             's/SUPPORTED_PLATFORMS = iphoneos;/SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
@@ -33,11 +32,14 @@ workflows:
             's/SDKROOT = iphoneos;/SDKROOT = iphoneos;\n\t\t\t\tSUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
             ios/Runner.xcodeproj/project.pbxproj
 
-      - name: Find and boot iOS Simulator
+          grep -n "SUPPORTED_PLATFORMS" \
+            ios/Runner.xcodeproj/project.pbxproj
+
+      - name: Boot iOS Simulator
         script: |
           SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c '
-          import json,sys
-          devices=json.load(sys.stdin)["devices"]
+          import json, sys
+          devices = json.load(sys.stdin)["devices"]
           for runtime in devices.values():
               for device in runtime:
                   if device["isAvailable"] and device["name"].startswith("iPhone"):
@@ -48,19 +50,19 @@ workflows:
 
           if [ -z "$SIMULATOR_UDID" ]; then
             echo "No available iPhone Simulator found"
-            xcrun simctl list devices
             exit 1
           fi
 
-          echo "Using simulator: $SIMULATOR_UDID"
+          echo "Using Simulator: $SIMULATOR_UDID"
+
           xcrun simctl boot "$SIMULATOR_UDID" || true
           xcrun simctl bootstatus "$SIMULATOR_UDID" -b
 
           echo "SIMULATOR_UDID=$SIMULATOR_UDID" >> "$CM_ENV"
 
-      - name: Build Simulator app using Xcode
+      - name: Build iOS Simulator app
         script: |
-          xcodebuild \
+          xcodebuild build \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
             -destination "id=$SIMULATOR_UDID" \
@@ -71,24 +73,23 @@ workflows:
             CODE_SIGNING_ALLOWED=NO \
             -derivedDataPath ios/output
 
-      - name: Create Appetize ZIP
+      - name: Create Simulator ZIP
         script: |
-          APP_PATH="ios/output/Build/Products/Debug-iphonesimulator/Runner.app"
-          ZIP_PATH="ios/output/Runner-simulator.zip"
+          APP="ios/output/Build/Products/Debug-iphonesimulator/Runner.app"
+          ZIP="ios/output/Runner-simulator.zip"
 
-          if [ ! -d "$APP_PATH" ]; then
-            echo "Simulator app not found!"
+          if [ ! -d "$APP" ]; then
+            echo "Simulator Runner.app not found"
             find ios/output -name "*.app"
             exit 1
           fi
 
-          mkdir -p ios/output
+          ditto -c -k --sequesterRsrc --keepParent "$APP" "$ZIP"
 
-          ditto -c -k --sequesterRsrc --keepParent \
-            "$APP_PATH" "$ZIP_PATH"
-
-          ls -lh "$ZIP_PATH"
+          echo "Simulator ZIP successfully created:"
+          ls -lh "$ZIP"
 
     artifacts:
       - ios/output/Build/Products/Debug-iphonesimulator/Runner.app
       - ios/output/Runner-simulator.zip
+      - /tmp/xcodebuild_logs/*.log

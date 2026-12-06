@@ -59,11 +59,11 @@ Future<Map<String, Map<String, String>>> init() async {
   Get.lazyPut(() => SessionQuizRepo(apiClient: Get.find()));
 
   // Controllers
-  Get.lazyPut(() => LocalizationController(
+  Get.put(LocalizationController(
     sharedPreferences: sharedPreferences,
   ));
 
-  Get.lazyPut(() => ThemeController(
+  Get.put(ThemeController(
     sharedPreferences: sharedPreferences,
   ));
 

@@ -1,7 +1,7 @@
 
 workflows:
   ios-simulator-preview:
-    name: IPC Delegate - Appetize Simulator Build
+    name: IPC Delegate - iOS Simulator
     max_build_duration: 120
     instance_type: mac_mini_m2
 
@@ -11,10 +11,11 @@ workflows:
       cocoapods: default
 
     scripts:
-      - name: Flutter dependencies
+      - name: Install Flutter dependencies
         script: |
           flutter clean
           flutter pub get
+          flutter precache --ios
 
       - name: Install CocoaPods
         script: |
@@ -22,67 +23,72 @@ workflows:
           pod install --repo-update
           cd ..
 
-      - name: Configure Simulator support
+      - name: Enable Simulator platform
         script: |
           sed -i '' \
             's/SUPPORTED_PLATFORMS = iphoneos;/SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
             ios/Runner.xcodeproj/project.pbxproj
 
-          echo "Available simulators:"
-          xcrun simctl list devices available
+          sed -i '' \
+            's/SDKROOT = iphoneos;/SDKROOT = iphoneos;\n\t\t\t\tSUPPORTED_PLATFORMS = "iphoneos iphonesimulator";/g' \
+            ios/Runner.xcodeproj/project.pbxproj
 
-      - name: Boot iPhone Simulator
+      - name: Find and boot iOS Simulator
         script: |
-          SIMULATOR_ID=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')
+          SIMULATOR_UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          devices=json.load(sys.stdin)["devices"]
+          for runtime in devices.values():
+              for device in runtime:
+                  if device["isAvailable"] and device["name"].startswith("iPhone"):
+                      print(device["udid"])
+                      sys.exit(0)
+          sys.exit(1)
+          ')
 
-          if [ -z "$SIMULATOR_ID" ]; then
-            echo "ERROR: No iPhone Simulator available"
+          if [ -z "$SIMULATOR_UDID" ]; then
+            echo "No available iPhone Simulator found"
+            xcrun simctl list devices
             exit 1
           fi
 
-          echo "Using Simulator: $SIMULATOR_ID"
-          xcrun simctl boot "$SIMULATOR_ID" || true
-          xcrun simctl bootstatus "$SIMULATOR_ID" -b
+          echo "Using simulator: $SIMULATOR_UDID"
+          xcrun simctl boot "$SIMULATOR_UDID" || true
+          xcrun simctl bootstatus "$SIMULATOR_UDID" -b
 
-      - name: Build iOS Simulator App
+          echo "SIMULATOR_UDID=$SIMULATOR_UDID" >> "$CM_ENV"
+
+      - name: Build Simulator app using Xcode
         script: |
-          set -o pipefail
-
-          xcodebuild build \
+          xcodebuild \
             -workspace ios/Runner.xcworkspace \
             -scheme Runner \
-            -configuration Debug \
+            -destination "id=$SIMULATOR_UDID" \
             -sdk iphonesimulator \
-            -destination "id=$(xcrun simctl list devices available | awk -F '[()]' '/iPhone/ {print $2; exit}')" \
-            -derivedDataPath ios/output \
+            -configuration Debug \
             CODE_SIGN_IDENTITY="" \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGNING_ALLOWED=NO \
-            2>&1 | tee /tmp/ios-simulator-build.log
+            -derivedDataPath ios/output
 
-      - name: Verify and Create ZIP
+      - name: Create Appetize ZIP
         script: |
-          set -e
+          APP_PATH="ios/output/Build/Products/Debug-iphonesimulator/Runner.app"
+          ZIP_PATH="ios/output/Runner-simulator.zip"
 
-          APP="ios/output/Build/Products/Debug-iphonesimulator/Runner.app"
-
-          echo "Checking app path: $APP"
-
-          if [ ! -d "$APP" ]; then
-            echo "ERROR: Runner.app not generated"
-            find ios/output -name "*.app" -maxdepth 8
+          if [ ! -d "$APP_PATH" ]; then
+            echo "Simulator app not found!"
+            find ios/output -name "*.app"
             exit 1
           fi
 
-          mkdir -p artifacts
+          mkdir -p ios/output
 
           ditto -c -k --sequesterRsrc --keepParent \
-            "$APP" artifacts/Runner-simulator.zip
+            "$APP_PATH" "$ZIP_PATH"
 
-          echo "ZIP CREATED SUCCESSFULLY"
-          ls -lh artifacts/Runner-simulator.zip
+          ls -lh "$ZIP_PATH"
 
     artifacts:
-      - artifacts/Runner-simulator.zip
       - ios/output/Build/Products/Debug-iphonesimulator/Runner.app
-      - /tmp/ios-simulator-build.log
+      - ios/output/Runner-simulator.zip

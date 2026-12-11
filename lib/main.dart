@@ -40,10 +40,10 @@ Future<void> main() async {
     options: DefaultFirebaseOptions.currentPlatform,
   );
 
-  debugPrint('FIREBASE APP COUNT: ${Firebase.apps.length}');
-  debugPrint('FIREBASE APP NAME: ${Firebase.app().name}');
-  debugPrint('FIREBASE PROJECT: ${Firebase.app().options.projectId}');
-  debugPrint('FIREBASE APP ID: ${Firebase.app().options.appId}');
+  //debugPrint('FIREBASE APP COUNT: ${Firebase.apps.length}');
+  //debugPrint('FIREBASE APP NAME: ${Firebase.app().name}');
+  //debugPrint('FIREBASE PROJECT: ${Firebase.app().options.projectId}');
+  //debugPrint('FIREBASE APP ID: ${Firebase.app().options.appId}');
 
   // Register Firebase Messaging background handler
   if (!kIsWeb) {
@@ -80,6 +80,7 @@ Future<void> main() async {
 @pragma('vm:entry-point')
 Future<void> firebaseMessagingBackgroundHandler(
     RemoteMessage message) async {
+
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
